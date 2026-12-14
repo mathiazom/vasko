@@ -1,8 +1,8 @@
 use crate::config::Weekday;
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveTime, TimeZone};
+use jiff::{civil, tz::TimeZone, ZonedDateTime};
 use std::time::Duration;
 
-pub fn join_human_readable(items: &Vec<String>) -> String {
+pub fn join_human_readable(items: &[String]) -> String {
     match items.len() {
         0 => String::new(),
         1 => items[0].clone(),
@@ -14,50 +14,52 @@ pub fn join_human_readable(items: &Vec<String>) -> String {
     }
 }
 
-pub fn weekday_to_chrono(weekday: &Weekday) -> chrono::Weekday {
+pub fn weekday_to_jiff(weekday: &Weekday) -> civil::Weekday {
     match weekday {
-        Weekday::Monday => chrono::Weekday::Mon,
-        Weekday::Tuesday => chrono::Weekday::Tue,
-        Weekday::Wednesday => chrono::Weekday::Wed,
-        Weekday::Thursday => chrono::Weekday::Thu,
-        Weekday::Friday => chrono::Weekday::Fri,
-        Weekday::Saturday => chrono::Weekday::Sat,
-        Weekday::Sunday => chrono::Weekday::Sun,
+        Weekday::Monday => civil::Weekday::Monday,
+        Weekday::Tuesday => civil::Weekday::Tuesday,
+        Weekday::Wednesday => civil::Weekday::Wednesday,
+        Weekday::Thursday => civil::Weekday::Thursday,
+        Weekday::Friday => civil::Weekday::Friday,
+        Weekday::Saturday => civil::Weekday::Saturday,
+        Weekday::Sunday => civil::Weekday::Sunday,
     }
 }
 
 fn from_local_isoywdhm_opt(
-    year: i32,
-    week: u32,
-    weekday: chrono::Weekday,
-    hour: u32,
-    min: u32,
-) -> Option<DateTime<Local>> {
-    let target_date = NaiveDate::from_isoywd_opt(year, week, weekday)?;
-    let target_time = NaiveTime::from_hms_opt(hour, min, 0)?;
-    let naive_target_datetime = target_date.and_time(target_time);
-    Local.from_local_datetime(&naive_target_datetime).single()
+    year: i16,
+    week: u8,
+    weekday: civil::Weekday,
+    hour: u8,
+    min: u8,
+) -> Option<ZonedDateTime> {
+    let date = civil::ISOWeekDate::new(year, week.try_into().ok()?, weekday).ok()?;
+    let time = civil::Time::new(hour.try_into().ok()?, min.try_into().ok()?, 0, 0).ok()?;
+    date.date()
+        .to_datetime(time)
+        .to_zoned_datetime(TimeZone::system())
+        .ok()
 }
 
 pub fn from_next_local_isowdhm_opt(
-    week: u32,
-    weekday: chrono::Weekday,
-    hour: u32,
-    min: u32,
-) -> Option<DateTime<Local>> {
-    let now = Local::now();
+    week: u8,
+    weekday: civil::Weekday,
+    hour: u8,
+    min: u8,
+) -> Option<ZonedDateTime> {
+    let now = ZonedDateTime::now();
     let current_year = now.year();
     let mut datetime = from_local_isoywdhm_opt(current_year, week, weekday, hour, min)?;
-    if week < now.iso_week().week() && datetime <= now {
+    if week < now.iso_week_date().week() as u8 && datetime <= now {
         datetime = from_local_isoywdhm_opt(current_year + 1, week, weekday, hour, min)?;
     }
     Some(datetime)
 }
 
-pub fn duration_until_datetime(date_time: DateTime<Local>) -> Option<Duration> {
-    let seconds_until = date_time.signed_duration_since(Local::now()).num_seconds();
-    if seconds_until <= 0 {
+pub fn duration_until_datetime(date_time: &ZonedDateTime) -> Option<Duration> {
+    let until = ZonedDateTime::now().duration_until(date_time);
+    if until.as_secs() <= 0 {
         return None;
     }
-    Some(Duration::from_secs(seconds_until as u64))
+    Some(Duration::from_secs(until.as_secs() as u64))
 }

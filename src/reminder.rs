@@ -1,7 +1,6 @@
 use crate::config::{RedditCredentials, ReminderImage};
 use crate::reddit::top_image_this_week;
 use crate::reminder::SendReminderError::{SlackError, SlackHyperError};
-use chrono::Local;
 use slack_morphism::api::SlackApiChatPostMessageRequest;
 use slack_morphism::blocks::SlackBlock::{Image, Section};
 use slack_morphism::blocks::SlackBlockText::{MarkDown, Plain};
@@ -106,7 +105,7 @@ pub async fn send_reminder_task(
     images: Vec<ReminderImage>,
     reddit_credentials: RedditCredentials,
 ) {
-    println!("⏰ Reminder task woke up at {}", Local::now());
+    println!("⏰ Reminder task woke up at {}", jiff::ZonedDateTime::now());
     let mut image_pretext: Option<String> = None;
     let mut image_url: Option<Url> = None;
     for img in images {

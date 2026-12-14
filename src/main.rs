@@ -1,6 +1,6 @@
 use crate::config::read_config;
 use crate::schedule::schedule_task;
-use crate::utils::{from_next_local_isowdhm_opt, join_human_readable, weekday_to_chrono};
+use crate::utils::{from_next_local_isowdhm_opt, join_human_readable, weekday_to_jiff};
 use humantime::format_duration;
 use std::collections::{HashMap, HashSet};
 use tokio::task::JoinSet;
@@ -17,7 +17,7 @@ mod utils;
 #[tokio::main]
 async fn main() {
     let config = read_config(CONFIG_PATH)
-        .expect(format!("Error reading config at {}", CONFIG_PATH).as_str());
+        .unwrap_or_else(|_| panic!("Error reading config at {}", CONFIG_PATH));
     let mut tasks = JoinSet::new();
     let all_workers = config.workers;
     let worker_to_slack_map: HashMap<String, String> = all_workers
@@ -26,15 +26,15 @@ async fn main() {
         .collect();
     let all_tasks = config.tasks;
     for week in config.schedule {
-        let week_number = week.number as u32;
+        let week_number = week.number;
         let slack_ids: Vec<String> = week
             .assignments
-            .iter()
-            .map(|(_, worker)| worker_to_slack_map[worker].clone())
+            .values()
+            .map(|worker| worker_to_slack_map[worker].clone())
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        if slack_ids.len() == 0 {
+        if slack_ids.is_empty() {
             println!("⚠️ Skipped week {}, was empty", week_number);
             continue;
         }
@@ -58,14 +58,14 @@ async fn main() {
             .replace("%s", human_slack_mentions.as_str());
             let Some(target_datetime) = from_next_local_isowdhm_opt(
                 week_number,
-                weekday_to_chrono(&reminder.weekday),
-                reminder.hour.into(),
-                reminder.minute.into(),
+                weekday_to_jiff(&reminder.weekday),
+                reminder.hour,
+                reminder.minute,
             ) else {
                 println!("Failed to determine target datetime for reminder schedule");
                 continue;
             };
-            if let Some(target_duration) = duration_until_datetime(target_datetime) {
+            if let Some(target_duration) = duration_until_datetime(&target_datetime) {
                 tasks.spawn(schedule_task(
                     target_duration,
                     reminder::send_reminder_task(

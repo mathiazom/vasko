@@ -4,7 +4,7 @@ use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, USER_AGENT};
 use roux::util::{FeedOption, RouxError, TimePeriod};
 use roux::Subreddit;
 use serde::Deserialize;
-use std::io::{Error, ErrorKind};
+use std::io::Error;
 use url::Url;
 
 #[derive(thiserror::Error, Debug)]
@@ -112,11 +112,8 @@ pub async fn top_image_this_week(
             _ => None,
         }
     });
-    url.ok_or(MissingData(Error::new(
-        ErrorKind::Other,
-        format!(
-            "Failed to find any top posts with a valid image url (searched top {})",
-            TOP_IMAGES_SEARCH_LIMIT
-        ),
-    )))
+    url.ok_or(MissingData(Error::other(format!(
+        "Failed to find any top posts with a valid image url (searched top {})",
+        TOP_IMAGES_SEARCH_LIMIT
+    ))))
 }
